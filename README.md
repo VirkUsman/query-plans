@@ -49,12 +49,24 @@ changed" is one people switch off.
 200,000 listings, 400,000 events, 2,000 sellers. Rows touched is reads plus
 rows read and then discarded by a filter, counted once per loop.
 
-| | rows touched before | after | p50 before | after |
-|---|---|---|---|---|
-| browse | 200,000 | 20 | 7.8 ms | 0.10 ms |
-| email lookup | 2,000 | 1 | 0.36 ms | 0.01 ms |
-| deep pagination | 200,000 | 20 | 24.0 ms | 0.01 ms |
-| events per listing | 400,164 | 392 | 116 ms | 0.18 ms |
+Measured on an Apple M1 Max (10 cores), Postgres 16 in a Docker container
+under Colima, `go run ./cmd/planbench -load`. "Server p50" is the median of
+five `EXPLAIN ANALYZE` execution times. "Client per call" is the wall time of
+the real query through pgx, including the round trip into the VM, from
+`go test -bench Pairs -benchtime 200x`.
+
+| | rows touched before | after | server p50 before | after | client per call before | after |
+|---|---|---|---|---|---|---|
+| browse | 200,000 | 20 | 9.19 ms | 0.13 ms | 7.76 ms | 0.65 ms |
+| email lookup | 2,000 | 1 | 0.69 ms | 0.02 ms | 1.20 ms | 0.42 ms |
+| deep pagination | 200,000 | 20 | 38.1 ms | 0.02 ms | 25.7 ms | 0.47 ms |
+| events per listing | 400,164 | 392 | 279 ms | 0.39 ms | 160 ms | 1.09 ms |
+
+The rows columns are exact and repeat on any machine. The times do not:
+the container, the VM and a busy laptop all move them, and the server and
+client columns disagree for the same reason (different runs, plus about
+0.4 ms of round trip that no query change can remove). The email lookup
+"after" is almost all round trip.
 
 Rows is the number the tests assert on. Time is in the table because it is
 what anybody asks about first, and it is the number not to write a test
@@ -148,14 +160,14 @@ a direction, and the measurement decides.
 
     DATABASE_URL=... go run ./cmd/planbench -v     # with the full plans
 
-`-load` builds the fixture, which takes about five and a half seconds
-through COPY. The same 600,000 rows one INSERT at a time is minutes, and
+`-load` builds the fixture, which takes about 4.5 seconds
+through COPY (measured, same machine). The same 600,000 rows one INSERT at a time is minutes, and
 that difference decides whether the suite is something anybody runs.
 
 ## Test layout
 
     go test ./...                      17 cases, no database
-    DATABASE_URL=... go test ./...     30, adding the Postgres suite
+    DATABASE_URL=... go test ./...     35, adding the Postgres suite
 
 The plan parser and the requirements are tested against literal EXPLAIN
 output committed in the test file, so they need no database. The query
@@ -164,6 +176,23 @@ tests need one, because what they check is what this Postgres chooses to do.
 The requirements are also run against the **unfixed** query and expected to
 fail. A requirement that passes whatever it is given is not checking
 anything, and that is a thing to test rather than to assume.
+
+`TestFastQueriesReturnWhatTheSlowOnesDo` runs both versions of every pair
+over the fixture and compares the rows. A plan assertion says the fast
+query is cheap and says nothing about whether it still answers the same
+question. For pagination the cursor is taken from the real row before the
+offset, because the cursor the pair ships with is an arbitrary stand-in.
+
+Setup with a throwaway database on a random port:
+
+    docker run -d --name plans-pg -e POSTGRES_PASSWORD=postgres -p 127.0.0.1::5432 postgres:16
+    export DATABASE_URL="postgres://postgres:postgres@127.0.0.1:$(docker port plans-pg 5432/tcp | cut -d: -f2)/postgres?sslmode=disable"
+    go test -race ./...
+    go test -run '^$' -bench Pairs -benchtime 200x ./internal/queries
+    docker rm -f plans-pg
+
+`docker compose up --build` does the load and prints the before and after
+table with no Go toolchain installed.
 
 ## Caveats
 

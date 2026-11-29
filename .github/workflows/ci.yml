@@ -52,3 +52,16 @@ jobs:
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/plans_test?sslmode=disable
         run: go run ./cmd/planbench -load
+
+      - name: Fast and slow queries return the same rows
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/plans_test?sslmode=disable
+        run: go test -count=1 -run FastQueriesReturn -v ./internal/queries
+
+      - name: Benchmarks still run
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/plans_test?sslmode=disable
+        run: go test -run '^$' -bench 'Pairs/browse' -benchtime 5x ./internal/queries
+
+      - name: The image builds
+        run: docker build -t query-plans .

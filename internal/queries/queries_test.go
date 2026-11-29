@@ -20,7 +20,7 @@ var (
 	shared *pgxpool.Pool
 )
 
-func db(t *testing.T) *pgxpool.Pool {
+func db(t testing.TB) *pgxpool.Pool {
 	t.Helper()
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {

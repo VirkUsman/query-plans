@@ -93,13 +93,11 @@ func measure(ctx context.Context, pool *pgxpool.Pool, q string, args []any, n in
 	var p *plan.Plan
 	times := make([]time.Duration, 0, n)
 	for i := 0; i < n; i++ {
-		start := time.Now()
 		got, err := queries.Explain(ctx, pool, q, args...)
 		if err != nil {
 			fail(err)
 		}
 		times = append(times, time.Duration(got.ExecutionTime*float64(time.Millisecond)))
-		_ = start
 		p = got
 	}
 	for i := 1; i < len(times); i++ {
