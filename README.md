@@ -1,7 +1,5 @@
 # query-plans
 
-_Built with AI assistance._
-
 Four queries that are fine on ten thousand rows and not fine on two hundred
 thousand, with the fix for each, and tests that assert the **plan** rather
 than the time.
